@@ -53,21 +53,30 @@ export function cainCatText(value, category) {
     });
 }
 
+// Separate entries per collection: a multiclassed exorcist keeps two blasphemies' passives and
+// powers, and agenda abilities stay after the agenda changes.
+export const CAIN_ENTRY_COUNT = 8;
 const collectionDefinitions = [
   ["afflictions.summary", "Current afflictions"],
   ["powers.summary", "Acquired blasphemy powers"],
   ["agendaAbilities.summary", "Acquired agenda abilities"],
+  ["powers.grouped", "Blasphemy powers by blasphemy"],
+  ["agendaAbilities.grouped", "Agenda abilities by agenda"],
   ["agendaTasks.summary", "Current agenda tasks"],
   ["sinMarks.summary", "Current sin marks"],
   ["agenda.label", "Current agenda name"],
   ["blasphemy.label", "Current blasphemy names"],
   ["blasphemy.color", "Blasphemy color"]
 ];
-for (const [group, label] of [["powers", "Power"], ["agendaAbilities", "Agenda ability"]]) {
-  for (let index = 1; index <= 3; index++) {
+for (const [group, label, source] of [["powers", "Power", "blasphemy"], ["agendaAbilities", "Agenda ability", "agenda"]]) {
+  for (let index = 1; index <= CAIN_ENTRY_COUNT; index++) {
     collectionDefinitions.push([`${group}.entry${index}.name`, `${label} ${index} name`]);
     collectionDefinitions.push([`${group}.entry${index}.description`, `${label} ${index} description`]);
     collectionDefinitions.push([`${group}.entry${index}.preview`, `${label} ${index} preview`]);
+    collectionDefinitions.push([`${group}.entry${index}.source`, `${label} ${index} ${source}`]);
+    collectionDefinitions.push([`${group}.entry${index}.title`, `${label} ${index} with ${source}`]);
+    // A power's blasphemy color, so a multiclassed exorcist's powers keep their own colors.
+    if (group === "powers") collectionDefinitions.push([`${group}.entry${index}.color`, `${label} ${index} ${source} color`]);
   }
 }
 collectionDefinitions.push(["powers.count", "Acquired blasphemy power count", "number"], ["agendaAbilities.count", "Acquired agenda ability count", "number"]);
@@ -179,14 +188,74 @@ function itemText(item, nameKey, descriptionKey, category) {
   return description ? `${name}\n${description}` : name;
 }
 
-function summary(items, nameKey, descriptionKey, category) {
+function summary(items, nameKey, descriptionKey, category, sources = null) {
   if (!items) return null;
   if (!items.length) return EMPTY;
-  const entries = items.map(item => itemText(item, nameKey, descriptionKey, category));
+  const entries = items.map((item, index) => {
+    const text = itemText(item, nameKey, descriptionKey, category);
+    // Where abilities come from several places, each name says where: "Name (Source)".
+    const source = sources?.[index];
+    return text && source ? text.replace(/^[^\n]*/, name => `${name} (${source})`) : text;
+  });
   if (entries.includes(null)) return null;
   // A blank line separates name + description blocks; plain names stay one per line.
   const text = entries.join(descriptionKey ? "\n\n" : "\n");
-  return text.length > MAX_SUMMARY ? `${text.slice(0, MAX_SUMMARY - 1).trimEnd()}…` : text;
+  return limited(text);
+}
+
+const limited = text => text.length > MAX_SUMMARY ? `${text.slice(0, MAX_SUMMARY - 1).trimEnd()}…` : text;
+const originId = item => item.getFlag?.("cain", "originWorldId") ?? item.flags?.cain?.originWorldId ?? item.id;
+const sourceName = (item, key) => cainPlainText(itemField(item, key), 160) ?? "";
+
+/**
+ * Where each acquired power or agenda ability comes from, as CAIN's sheet groups them: a power
+ * belongs to the current blasphemy whose catalog list holds its origin (else its own blasphemy
+ * type, as for quirks), an agenda ability to the agenda whose list holds it (the current agenda
+ * first; abilities stay when the agenda changes). `home` is the single source a character
+ * normally has, so a name is marked only where its source differs.
+ */
+function abilitySources(actor, user, worldItems, powers) {
+  const key = powers ? "currentBlasphemyPowers" : "currentAgendaAbilities";
+  const selected = selectedItems(actor.system[key], actor, user, powers ? "blasphemyPower" : "agendaAbility", worldItems);
+  if (!selected) return null;
+  let owners, home;
+  if (powers) {
+    owners = selectedItems(actor.system.currentBlasphemies, actor, user, "blasphemy", worldItems) ?? [];
+    home = owners.length === 1 ? sourceName(owners[0], "blasphemyName") : "";
+  } else {
+    const current = worldItems?.get?.(actor.system.currentAgenda);
+    owners = [];
+    if (current && permittedItem(current, actor, user, "agenda")) owners.push(current);
+    for (const item of worldItems?.values?.() ?? []) {
+      if (item !== current && item?.type === "agenda" && permittedItem(item, actor, user, "agenda")) owners.push(item);
+    }
+    home = current && owners[0] === current ? sourceName(current, null) : "";
+  }
+  const ownerOf = item => {
+    const origin = originId(item);
+    const owner = owners.find(entry => Array.isArray(entry.system?.[powers ? "powers" : "abilities"]) && entry.system[powers ? "powers" : "abilities"].includes(origin));
+    if (owner || !powers || typeof item.system?.blasphemyType !== "string") return { owner, source: owner ? sourceName(owner, powers ? "blasphemyName" : null) : "" };
+    const source = cainPlainText(cainTranslated(item, "system.blasphemyType", item.system.blasphemyType), 160) ?? "";
+    // A quirk names its blasphemy; the current blasphemy of that name lends its color.
+    return { owner: source ? owners.find(entry => sourceName(entry, "blasphemyName") === source) ?? null : null, source };
+  };
+  const found = selected.map(ownerOf), sources = found.map(entry => entry.source);
+  return { selected, sources, owners: found.map(entry => entry.owner ?? null), marked: sources.map(source => source && source !== home ? source : "") };
+}
+
+/** Names grouped by where they come from: "Source: name, name", one line per source. */
+function grouped(found, nameKey) {
+  if (!found) return null;
+  if (!found.selected.length) return EMPTY;
+  const groups = new Map();
+  for (const [index, item] of found.selected.entries()) {
+    const name = cainPlainText(itemField(item, nameKey), 160);
+    if (!name) return null;
+    const source = found.sources[index];
+    if (!groups.has(source)) groups.set(source, []);
+    groups.get(source).push(name);
+  }
+  return limited([...groups].map(([source, names]) => `${source ? `${source}: ` : ""}${names.join(", ")}`).join("\n"));
 }
 
 const HEX = /^#([\da-f]{6})$/i;
@@ -219,7 +288,7 @@ export function cainBlasphemyColor(system = {}) {
 export function normalizeCainCollection(actor, field, { user, worldItems = globalThis.game?.items } = {}) {
   if (!SUPPORTED.has(field) || !permittedActor(actor, user)) return null;
   const items = (value, type) => selectedItems(value, actor, user, type, worldItems);
-  const entry = /^character\.cain\.(powers|agendaAbilities)\.entry([1-3])\.(name|description|preview)$/.exec(field);
+  const entry = /^character\.cain\.(powers|agendaAbilities)\.entry([1-8])\.(name|description|preview|source|title|color)$/.exec(field);
   if (entry || field === "character.cain.powers.count" || field === "character.cain.agendaAbilities.count") {
     const group = entry?.[1] ?? (field === "character.cain.powers.count" ? "powers" : "agendaAbilities");
     const powers = group === "powers";
@@ -228,7 +297,17 @@ export function normalizeCainCollection(actor, field, { user, worldItems = globa
     if (!entry) return selected.length;
     const item = selected[Number(entry[2]) - 1];
     if (!item) return "";
+    if (entry[3] === "source") return abilitySources(actor, user, worldItems, powers)?.sources[Number(entry[2]) - 1] ?? null;
+    if (entry[3] === "color") {
+      const owner = abilitySources(actor, user, worldItems, true)?.owners[Number(entry[2]) - 1];
+      return owner ? cainBlasphemyColor(owner.system) : "";
+    }
     if (entry[3] === "name") return itemText(item, powers ? "powerName" : "abilityName");
+    if (entry[3] === "title") {
+      // "Source – Name" for one line per entry; a source nobody can name leaves the name alone.
+      const name = itemText(item, powers ? "powerName" : "abilityName"), source = abilitySources(actor, user, worldItems, powers)?.sources[Number(entry[2]) - 1];
+      return name && source ? `${source} – ${name}` : name;
+    }
     const raw = itemDescription(item, powers ? "powerDescription" : "abilityDescription");
     const description = raw === undefined || raw === "" ? "" : cainPlainText(cainCatText(raw, actor.system.CATLEVEL?.value), MAX_ENTRY_DESCRIPTION + 1);
     if (description === null) return null;
@@ -236,8 +315,13 @@ export function normalizeCainCollection(actor, field, { user, worldItems = globa
   }
   switch (field) {
     case "character.cain.afflictions.summary": return summary(items(actor.system.afflictions, "affliction"), "afflictionName");
-    case "character.cain.powers.summary": return summary(items(actor.system.currentBlasphemyPowers, "blasphemyPower"), "powerName", "powerDescription", actor.system.CATLEVEL?.value);
-    case "character.cain.agendaAbilities.summary": return summary(items(actor.system.currentAgendaAbilities, "agendaAbility"), "abilityName", "abilityDescription", actor.system.CATLEVEL?.value);
+    case "character.cain.powers.summary":
+    case "character.cain.agendaAbilities.summary": {
+      const powers = field === "character.cain.powers.summary", found = abilitySources(actor, user, worldItems, powers);
+      return found ? summary(found.selected, powers ? "powerName" : "abilityName", powers ? "powerDescription" : "abilityDescription", actor.system.CATLEVEL?.value, found.marked) : null;
+    }
+    case "character.cain.powers.grouped": return grouped(abilitySources(actor, user, worldItems, true), "powerName");
+    case "character.cain.agendaAbilities.grouped": return grouped(abilitySources(actor, user, worldItems, false), "abilityName");
     case "character.cain.sinMarks.summary": return summary(items(actor.system.sinMarks, "sinMark"), "name");
     case "character.cain.agendaTasks.summary": {
       const ordinary = items(actor.system.currentUnboldedAgendaTasks, "agendaTask"), bold = items(actor.system.currentBoldedAgendaTasks, "agendaTask");
@@ -271,6 +355,9 @@ export function cainCollectionAffected(event, { actor, document } = {}) {
     || typeof document.id !== "string" || !ID.test(document.id)) return false;
   const system = actor.system;
   if (system?.currentAgenda === document.id) return true;
+  // An agenda's name labels the abilities taken from it, even after the agenda changed.
+  if (document.type === "agenda" && Array.isArray(document.system?.abilities) && Array.isArray(system?.currentAgendaAbilities)
+    && document.system.abilities.some(id => system.currentAgendaAbilities.includes(id))) return true;
   return ["afflictions", "currentBlasphemyPowers", "currentAgendaAbilities", "currentUnboldedAgendaTasks", "currentBoldedAgendaTasks", "sinMarks", "currentBlasphemies"]
     .some(key => Array.isArray(system?.[key]) && system[key].includes(document.id));
 }

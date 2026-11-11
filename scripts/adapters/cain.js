@@ -1,6 +1,6 @@
 import { permittedActor } from "./generic.js";
 import { CAIN_FIELDS, CAIN_LEGACY_PATHS, CAIN_NATIVE_PATHS, CAIN_RESOURCES, CAIN_SYSTEM_VERSION } from "./cain-fields.js";
-import { CAIN_COLLECTION_FIELDS, cainCollectionAffected, normalizeCainCollection } from "./cain-collections.js";
+import { CAIN_COLLECTION_FIELDS, CAIN_ENTRY_COUNT, cainCollectionAffected, normalizeCainCollection } from "./cain-collections.js";
 import { versionCompatible } from "../core/versions.js";
 
 const number = value => typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -17,6 +17,9 @@ export const cainAdapter = {
   accentField: "character.cain.blasphemy.color",
   // Character color rules pick a color per blasphemy by default.
   accentKeyField: "character.cain.blasphemy.label",
+  // Each power's color follows the color rule for its blasphemy, like the character's own.
+  valueColors: Object.fromEntries(Array.from({ length: CAIN_ENTRY_COUNT }, (_, index) =>
+    [`character.cain.powers.entry${index + 1}.color`, `character.cain.powers.entry${index + 1}.source`])),
   affectsChange: cainCollectionAffected,
   normalize(actor, { user, fields = [], systemVersion, worldItems } = {}) {
     if (!Array.isArray(fields) || !permittedActor(actor, user)) return null;

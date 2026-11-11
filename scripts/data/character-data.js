@@ -268,8 +268,12 @@ export class CharacterDataService {
       const ruleField = rules && Object.keys(rules.colors).length ? rules.field || selection.selected?.accentKeyField : undefined;
       const ruleReadable = ruleField && definitions.get(ruleField)?.type === "string" && definitions.get(ruleField)?.status === "available"
         && definitions.get(ruleField)?.providerId !== "profile";
+      // A color per value (a power's blasphemy) follows the same rules when they use the adapter's key field.
+      const valueColors = selection.selected?.valueColors ?? {}, colorRules = this._accentRules();
+      const ruled = Object.keys(colorRules.colors).length && (colorRules.field || selection.selected?.accentKeyField) === selection.selected?.accentKeyField
+        ? selected.filter(field => Object.hasOwn(valueColors, field) && definitions.get(valueColors[field])?.status === "available") : [];
       const readFields = [...new Set([...selected, ...(deriveHealthPercent ? ["character.hp.current", "character.hp.max"] : []),
-        ...(accentReadable ? [accentSource] : []), ...(ruleReadable ? [ruleField] : [])])];
+        ...(accentReadable ? [accentSource] : []), ...(ruleReadable ? [ruleField] : []), ...ruled.map(field => valueColors[field])])];
       const resolved = {};
       let failed = false;
       for (const adapter of [selection.generic, selection.selected].filter(Boolean)) {
@@ -297,6 +301,10 @@ export class CharacterDataService {
         // A profile full name replaces the name written in parentheses.
         const fullName = profileValue(profiles, actor.uuid, "character.profile.fullName");
         if (fullName && selected.includes(REAL_NAME) && definitions.get(REAL_NAME)?.status === "available") resolved[REAL_NAME] = fullName;
+      }
+      for (const field of ruled) {
+        const color = ruleColor(colorRules, resolved[valueColors[field]]);
+        if (color && typeof resolved[field] === "string") resolved[field] = color;
       }
       if (deriveHealthPercent) {
         const current = resolved["character.hp.current"], max = resolved["character.hp.max"];

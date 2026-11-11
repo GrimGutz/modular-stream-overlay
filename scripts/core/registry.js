@@ -96,7 +96,8 @@ export class AdapterRegistry extends Registry {
       result.affectsChange = definition.affectsChange;
     }
     if (definition.fields !== undefined) {
-      if (!Array.isArray(definition.fields) || definition.fields.length > 128) throw new TypeError("Adapter fields must be a list with at most 128 entries.");
+      // CAIN alone lists eight entries of each ability collection; one request still reads at most 128 fields.
+      if (!Array.isArray(definition.fields) || definition.fields.length > 256) throw new TypeError("Adapter fields must be a list with at most 256 entries.");
       const ids = new Set();
       result.fields = freeze(definition.fields.map(field => {
         if (!field || typeof field !== "object" || typeof field.id !== "string"
@@ -129,6 +130,17 @@ export class AdapterRegistry extends Registry {
     if (definition.accentKeyField !== undefined) {
       if (fields.get(definition.accentKeyField)?.type !== "string") throw new TypeError("Adapter accentKeyField must name one of its text fields.");
       result.accentKeyField = definition.accentKeyField;
+    }
+    // Color fields that character color rules replace by the value of another field, such as a
+    // power's blasphemy; rules apply when they use the accentKeyField's values.
+    if (definition.valueColors !== undefined) {
+      const entries = definition.valueColors && typeof definition.valueColors === "object" && !Array.isArray(definition.valueColors)
+        ? Object.entries(definition.valueColors) : null;
+      if (!entries || entries.length > 64 || !result.accentKeyField
+        || entries.some(([color, key]) => fields.get(color)?.type !== "string" || fields.get(key)?.type !== "string")) {
+        throw new TypeError("Adapter valueColors must pair its text color fields with text fields, next to an accentKeyField.");
+      }
+      result.valueColors = Object.freeze(Object.fromEntries(entries));
     }
     // A legacy adapter may pair with a mapping or another catalog field. Validate unresolved
     // targets against the complete selected catalog, while rejecting known wrong types here.

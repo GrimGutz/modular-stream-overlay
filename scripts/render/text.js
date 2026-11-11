@@ -7,7 +7,7 @@ export function fontStack(family) {
 }
 
 /** True when content needs inline spans rather than a single text node. */
-export const usesSpans = layer => layer.richText === true || !!layer.highlightColor;
+export const usesSpans = layer => layer.richText === true || !!layer.highlightColor || (typeof layer.text === "string" && layer.text.includes("|color}"));
 
 /** Literal text with optional `**bold**` markup; no field tokens are resolved here. */
 export function markupLines(text, richText = false) {
@@ -57,6 +57,8 @@ export function writeTextContent(element, layer, content, { accent = null } = {}
         if (strongColor) span.style.color = strongColor;
         if (layer.strongFontSize !== undefined) span.style.fontSize = `${layer.strongFontSize}px`;
       }
+      // A field's own color (`{field|color}`) wins over bold and accent colors.
+      if (segment.color) span.style.color = segment.color;
       if (layer.highlightColor) {
         span.className = "mso-text-highlight";
         span.style.backgroundColor = layer.highlightColor;

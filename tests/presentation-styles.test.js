@@ -195,3 +195,16 @@ test("the player avatar comes from the assigned or owning player and backs the f
   players = [];
   assert.equal((await data.resolve("Actor.one", ["character.profile.art"])).values["character.profile.art"], "assets/portrait.png");
 });
+
+test("{field|color} colors a value with its sibling color field; colors that are not hex are ignored", () => {
+  const values = { "character.cain.powers.entry1.title": "Vector – Launch", "character.cain.powers.entry1.color": "#3366cc",
+    "character.cain.powers.entry2.title": "Tension – Sever", "character.cain.powers.entry2.color": "red;background:url(x)" };
+  const template = "**{character.cain.powers.entry1.title|color}**\n- {character.cain.powers.entry2.title|color} done";
+  assert.deepEqual(requestedFields({ type: "dynamic-text", binding: "character.name", text: template }).sort(), ["character.cain.powers.entry1.color", "character.cain.powers.entry1.title",
+    "character.cain.powers.entry2.color", "character.cain.powers.entry2.title", "character.name"]);
+  assert.deepEqual(renderTemplateLines(template, values, { richText: true }), [
+    [{ text: "Vector – Launch", color: "#3366cc", strong: true }],
+    [{ text: "- ", strong: false }, { text: "Tension – Sever", strong: false }, { text: " done", strong: false }]
+  ]);
+  assert.equal(renderTemplate("{character.cain.powers.entry1.title|color}", values), "Vector – Launch", "Plain text keeps the words only");
+});

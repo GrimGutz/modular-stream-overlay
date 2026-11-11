@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cainAdapter } from "../scripts/adapters/cain.js";
-import { cainPlainText, cainCatText, cainBlasphemyColor, CAIN_COLLECTION_FIELDS } from "../scripts/adapters/cain-collections.js";
+import { cainPlainText, cainCatText, cainBlasphemyColor, cainCollectionAffected, CAIN_COLLECTION_FIELDS, CAIN_ENTRY_COUNT } from "../scripts/adapters/cain-collections.js";
 import { AdapterRegistry } from "../scripts/core/registry.js";
 import { genericAdapter } from "../scripts/adapters/generic.js";
 import { CharacterDataService } from "../scripts/data/character-data.js";
@@ -9,6 +9,14 @@ import { CAIN_VIEWER as viewer, createCainCharacter } from "./fixtures/cain-1.3.
 
 const id = suffix => `character.cain.${suffix}`;
 const fields = CAIN_COLLECTION_FIELDS.map(field => field.id);
+/** Entries a list leaves unused, and sources nobody can name, read as empty strings. */
+function withEmptyEntries(expected) {
+  for (const group of ["powers", "agendaAbilities"]) for (let index = 1; index <= CAIN_ENTRY_COUNT; index++) {
+    expected[id(`${group}.entry${index}.title`)] ??= expected[id(`${group}.entry${index}.name`)] ?? "";
+    for (const part of ["name", "description", "preview", "source", ...(group === "powers" ? ["color"] : [])]) expected[id(`${group}.entry${index}.${part}`)] ??= "";
+  }
+  return expected;
+}
 function fixture() {
   const actor = createCainCharacter();
   Object.assign(actor.system, { currentAgenda: "agenda", currentBlasphemies: ["blasphemy"], currentBlasphemyPowers: ["personal", "legacy"],
@@ -32,8 +40,9 @@ function fixture() {
 
 test("CAIN selected collections resolve embedded edits before world Items into bounded plain scalar summaries", () => {
   const { actor, normalize } = fixture(), before = structuredClone(actor.system);
-  assert.deepEqual(normalize(), {
+  assert.deepEqual(normalize(), withEmptyEntries({
     [id("afflictions.summary")]: "Exhaustion",
+    [id("powers.grouped")]: "Personal power, Legacy power", [id("agendaAbilities.grouped")]: "Care",
     [id("powers.summary")]: "Personal power\nPersonal edit\n\nLegacy power\nWorld description",
     [id("agendaAbilities.summary")]: "Care\nProtect an ally",
     [id("agendaTasks.summary")]: "▸ Put people first\n◆ Do no harm",
@@ -52,7 +61,7 @@ test("CAIN selected collections resolve embedded edits before world Items into b
     [id("agendaAbilities.entry3.name")]: "", [id("agendaAbilities.entry3.description")]: "",
     [id("agendaAbilities.entry3.preview")]: "",
     [id("powers.count")]: 2, [id("agendaAbilities.count")]: 1
-  });
+  }));
   assert.deepEqual(actor.system, before);
   assert(!JSON.stringify(normalize()).includes("Unrequested private"));
   assert(!JSON.stringify(normalize()).includes("Wrong world"));
@@ -224,4 +233,75 @@ test("name-only lists put one entry per line while name and description blocks s
   actor.system.afflictions = ["illness", "cough"];
   assert.equal(normalize([id("afflictions.summary")])[id("afflictions.summary")], "Exhaustion\nCough");
   assert.equal(normalize([id("powers.summary")])[id("powers.summary")], "Personal power\nPersonal edit\n\nLegacy power\nWorld description");
+});
+
+test("multiclass powers and abilities kept from an earlier agenda say where they come from", () => {
+  const { actor, world, normalize } = fixture();
+  const item = (itemId, type, name, system, parent = null) => ({ documentName: "Item", id: itemId, type, name, system, parent, allowed: true,
+    testUserPermission(user, permission) { return this.allowed && user?.id === viewer.id && permission === "OBSERVER"; } });
+  // Two blasphemies: the personal copy of a Vector power records its catalog origin; a quirk is in no list but names its blasphemy.
+  world.set("vector", item("vector", "blasphemy", "Vector", { blasphemyName: "Vector", powers: ["launch-catalog"], accentColor: "#808080", textColor: "#3366cc" }));
+  world.set("tension", item("tension", "blasphemy", "Tension", { blasphemyName: "Tension", powers: ["sever"], accentColor: "#cc3333" }));
+  world.set("sever", item("sever", "blasphemyPower", "Sever", { powerName: "Sever", powerDescription: "Cut", blasphemyType: "Tension" }));
+  const launch = item("launch", "blasphemyPower", "Launch", { powerName: "Launch", powerDescription: "Throw", blasphemyType: "Vector" }, actor);
+  launch.flags = { cain: { originWorldId: "launch-catalog" } };
+  actor.items.set("launch", launch);
+  actor.items.set("rail", item("rail", "blasphemyPower", "Rail", { powerName: "Rail", powerDescription: "Speed", blasphemyType: "Vector", isPassive: true }, actor));
+  Object.assign(actor.system, { currentBlasphemies: ["vector", "tension"], currentBlasphemyPowers: ["launch", "rail", "sever"] });
+  // The agenda changed from Loner to Beast; the Loner ability stays.
+  world.set("loner", item("loner", "agenda", "Loner", { agendaName: "Loner", abilities: ["fine"] }));
+  world.set("beast", item("beast", "agenda", "Beast", { agendaName: "Beast", abilities: ["red"] }));
+  world.set("fine", item("fine", "agendaAbility", "Fine", { abilityName: "It's nothing", abilityDescription: "Ignore an injury" }));
+  world.set("red", item("red", "agendaAbility", "Red", { abilityName: "Red muscle", abilityDescription: "+1D" }));
+  Object.assign(actor.system, { currentAgenda: "beast", currentAgendaAbilities: ["fine", "red"] });
+  const values = normalize();
+  assert.deepEqual([1, 2, 3].map(index => values[id(`powers.entry${index}.source`)]), ["Vector", "Vector", "Tension"]);
+  assert.equal(values[id("powers.grouped")], "Vector: Launch, Rail\nTension: Sever");
+  assert.deepEqual([1, 2, 3].map(index => values[id(`powers.entry${index}.title`)]), ["Vector – Launch", "Vector – Rail", "Tension – Sever"]);
+  assert.deepEqual([1, 2, 3, 4].map(index => values[id(`powers.entry${index}.color`)]), ["#3366cc", "#3366cc", "#cc3333", ""],
+    "Each power takes its own blasphemy's color; the quirk takes the color of the blasphemy it names");
+  assert.equal(values[id("powers.summary")], "Launch (Vector)\nThrow\n\nRail (Vector)\nSpeed\n\nSever (Tension)\nCut",
+    "A multiclassed exorcist's powers name their blasphemy");
+  assert.deepEqual([values[id("agendaAbilities.entry1.source")], values[id("agendaAbilities.entry2.source")]], ["Loner", "Beast"]);
+  assert.equal(values[id("agendaAbilities.summary")], "It's nothing (Loner)\nIgnore an injury\n\nRed muscle\n+1D", "Only abilities from another agenda are marked");
+  assert.equal(values[id("agendaAbilities.grouped")], "Loner: It's nothing\nBeast: Red muscle");
+  // One blasphemy: its own powers, a quirk naming it included, stay unmarked.
+  Object.assign(actor.system, { currentBlasphemies: ["vector"], currentBlasphemyPowers: ["launch", "rail"] });
+  assert.equal(normalize([id("powers.summary")])[id("powers.summary")], "Launch\nThrow\n\nRail\nSpeed");
+  // A catalog agenda the viewer cannot observe names nothing, and the abilities still show.
+  world.get("loner").allowed = false;
+  assert.equal(normalize([id("agendaAbilities.entry1.source")])[id("agendaAbilities.entry1.source")], "");
+  assert.equal(normalize([id("agendaAbilities.entry1.title")])[id("agendaAbilities.entry1.title")], "It's nothing", "Without a nameable source the line keeps the name");
+});
+
+test("a renamed agenda refreshes the abilities taken from it, even after the agenda changed", () => {
+  const actor = { type: "character", system: { currentAgenda: "beast", currentAgendaAbilities: ["fine"] } };
+  const agenda = { documentName: "Item", id: "loner", type: "agenda", system: { abilities: ["fine"] } };
+  assert.equal(cainCollectionAffected("updateItem", { actor, document: agenda }), true);
+  assert.equal(cainCollectionAffected("updateItem", { actor, document: { ...agenda, id: "other", system: { abilities: ["else"] } } }), false);
+});
+
+test("character color rules for a blasphemy also color the powers of that blasphemy", async t => {
+  const { actor, world } = fixture();
+  const item = (itemId, type, name, system, parent = null) => ({ documentName: "Item", id: itemId, type, name, system, parent, allowed: true,
+    testUserPermission(user, permission) { return this.allowed && user?.id === viewer.id && permission === "OBSERVER"; } });
+  world.set("vector", item("vector", "blasphemy", "Vector", { blasphemyName: "Vector", powers: ["launch"], accentColor: "#3366cc" }));
+  world.set("tension", item("tension", "blasphemy", "Tension", { blasphemyName: "Tension", powers: ["sever"], accentColor: "#cc3333" }));
+  world.set("launch", item("launch", "blasphemyPower", "Launch", { powerName: "Launch", powerDescription: "Throw" }));
+  world.set("sever", item("sever", "blasphemyPower", "Sever", { powerName: "Sever", powerDescription: "Cut" }));
+  Object.assign(actor.system, { currentBlasphemies: ["vector", "tension"], currentBlasphemyPowers: ["launch", "sever"] });
+  const registry = new AdapterRegistry(); registry.register(genericAdapter); registry.register(cainAdapter);
+  const previous = globalThis.game; globalThis.game = { items: world };
+  t.after(() => { if (previous === undefined) delete globalThis.game; else globalThis.game = previous; });
+  let rules = { field: "", colors: { Vector: "#00aa00" } };
+  const service = new CharacterDataService({ adapters: registry, getUser: () => viewer, getSystemId: () => "cain", getSystemVersion: () => "1.3.26",
+    getActors: () => ({ contents: [actor] }), resolveUuid: uuid => uuid === actor.uuid ? actor : null, getAccentRules: () => rules, debounceMs: 0 });
+  t.after(() => service.stop());
+  const fields = [id("powers.entry1.color"), id("powers.entry2.color")];
+  assert.deepEqual(Object.values((await service.resolve(actor.uuid, fields)).values), ["#00aa00", "#cc3333"], "The rule wins; a blasphemy without one keeps its sheet color");
+  assert.equal((await service.resolve(actor.uuid, fields)).values[id("powers.entry1.source")], undefined, "The source is read for the rule, not returned");
+  // Rules keyed by another field (a class, say) do not speak of blasphemies.
+  rules = { field: id("agenda.label"), colors: { Vector: "#00aa00" } };
+  service.refresh?.();
+  assert.equal((await service.resolve(actor.uuid, fields)).values[id("powers.entry1.color")], "#3366cc");
 });

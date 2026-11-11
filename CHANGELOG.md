@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **CAIN: every power and agenda ability, with its source.** Eight entries for blasphemy powers and for agenda abilities instead of three, so a multiclassed exorcist's passives and powers all fit, each with new `.source` (the blasphemy or agenda it comes from) and `.title` (`Vector – Launch`, or the name alone when the source is unknown) fields. The power and ability lists name the source where a character has more than one (`Launch (Vector)`), including abilities CAIN keeps from an earlier agenda, and new grouped fields list names per blasphemy or agenda. Each power also has a `.color`, its blasphemy's color after Character colors rules, and the new template modifier `{field|color}` paints a value in it, so a multiclassed exorcist's powers keep two colors. Adapters may now declare up to 256 fields.
+
 ## 0.10.0
 
 - **Player streams get the GM's tools:** a streaming player chooses the account their OBS signs in with, like the GM's viewer account: their own or a free account (no GM, main viewer or other streamer), so what they see privately stays off stream. That account's stream page shows the player's studio read-only and obeys only that player's live controls. Studios also get their own **Character colors** and character profiles, which follow the world's until the player saves their own. The GM's Player streams window shows each stream's account. Character fields, providers, the main viewer and who may stream stay the GM's.
