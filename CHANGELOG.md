@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - **CAIN: every power and agenda ability, with its source.** Eight entries for blasphemy powers and for agenda abilities instead of three, so a multiclassed exorcist's passives and powers all fit, each with new `.source` (the blasphemy or agenda it comes from) and `.title` (`Vector – Launch`, or the name alone when the source is unknown) fields. The power and ability lists name the source where a character has more than one (`Launch (Vector)`), including abilities CAIN keeps from an earlier agenda, and new grouped fields list names per blasphemy or agenda. Each power also has a `.color`, its blasphemy's color after Character colors rules, and the new template modifier `{field|color}` paints a value in it, so a multiclassed exorcist's powers keep two colors. Adapters may now declare up to 256 fields.
 
