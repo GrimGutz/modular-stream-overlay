@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
 - **CAIN: Russian names on the stream follow cain-ru 0.2.** The stream page translated only the core catalogs, so Harpocrates Dossier blasphemies, powers and agendas from cain-ru's homebrew file (Wave, Severed, Expiration, Melt…) showed in English in OBS while the GM saw them in Russian. It now reads every Item catalog cain-ru 0.2 applies, layers the files other modules add through `CONFIG.CAIN_RU.extraSources` (cain-ru-1-4's wording), uses per-document `variants` and respects `skipTranslation`, so the stream shows the same wording as the GM's game view.
 - **CAIN: virtues.** New `character.cain.virtues.*` fields show every virtue a character has bonded with — a character may bond with several over a campaign and keeps what each gave: the virtue's name, epithet, bond level (0–3, also as `●●○` marks), the abilities the bond gives at that level (their descriptions, one per line), its strictures, and its color. Virtues come with CAIN's default colors, so while a bond keeps them its color comes from the books: Justice `#91ffef`, Faith `#ffc93b`, Charity `#e40df2`, Fortitude `#f20d0d`, Hope `#9f00ff`, Prudence `#0d79f2`, and the Harpocrates Dossier's Chastity `#fddff0`, Sobriety `#ffaa00` and Absolution `#ff5500`. A character color rule named after a virtue recolors it. A high blasphemy gained from a bond now names that virtue as its source in the power fields and takes its color (`Justice – Law`). cain-ru's Russian strictures are shown on stream like its other catalog text.
