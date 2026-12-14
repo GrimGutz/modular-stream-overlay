@@ -199,7 +199,7 @@ Design saves affect all linked instances. Full-overlay preset saves keep referen
 
 ## Widget information pages
 
-`preset.layers` contains shared components that remain in place across information-page changes for the same Actor. A page is `{id,name,enabled:true,duration:null|milliseconds,skipIfUnavailable:boolean,layers:[]}`. All page layers use the existing validated component shape, local canvas geometry, animations, triggers, and normalized bindings. A preset may contain at most 20 pages and 100 components across shared elements plus all pages. Component IDs must be unique across that entire design; page IDs are unique among pages. Pages cannot nest pages, legacy widget collections, or grouped character-widget instances. Duplication creates fresh page/component IDs and remaps internal trigger targets, retaining references to shared targets.
+`preset.layers` contains shared components that remain in place across information-page changes for the same Actor. A page is `{id,name,enabled:true,duration:null|milliseconds,skipIfUnavailable:boolean,layers:[]}`. All page layers use the existing validated component shape, local canvas geometry, animations, triggers, and normalized bindings. A preset may contain at most 20 pages and 200 components across shared elements plus all pages (a two-sided carousel repeats one half on neighbouring pages). Component IDs must be unique across that entire design; page IDs are unique among pages. Pages cannot nest pages, legacy widget collections, or grouped character-widget instances. Duplication creates fresh page/component IDs and remaps internal trigger targets, retaining references to shared targets.
 
 `preset.cycling` defaults to:
 

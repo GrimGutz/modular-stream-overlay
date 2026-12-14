@@ -18,8 +18,10 @@ export const cainAdapter = {
   // Character color rules pick a color per blasphemy by default.
   accentKeyField: "character.cain.blasphemy.label",
   // Each power's color follows the color rule for its blasphemy, like the character's own.
-  valueColors: Object.fromEntries(Array.from({ length: CAIN_ENTRY_COUNT }, (_, index) =>
-    [`character.cain.powers.entry${index + 1}.color`, `character.cain.powers.entry${index + 1}.source`])),
+  // A virtue's color follows a color rule for its name the same way.
+  valueColors: Object.fromEntries(Array.from({ length: CAIN_ENTRY_COUNT }, (_, index) => [
+    [`character.cain.powers.entry${index + 1}.color`, `character.cain.powers.entry${index + 1}.source`],
+    [`character.cain.virtues.entry${index + 1}.color`, `character.cain.virtues.entry${index + 1}.name`]]).flat()),
   affectsChange: cainCollectionAffected,
   normalize(actor, { user, fields = [], systemVersion, worldItems } = {}) {
     if (!Array.isArray(fields) || !permittedActor(actor, user)) return null;

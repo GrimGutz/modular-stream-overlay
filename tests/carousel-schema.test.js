@@ -82,7 +82,7 @@ test("page validation bounds timing, transitions, page references, count and agg
   max.pages = [{ ...createPage(), layers: Array.from({ length: COMPONENT_LIMIT }, (_, index) => ({ ...createLayer("text"), id: `item-${index}` })) }];
   assert.doesNotThrow(() => validateWidgetPreset(max));
   max.layers = [{ ...createLayer("text"), id: "shared-extra" }];
-  assert.throws(() => validateWidgetPreset(max), /100 components/);
+  assert.throws(() => validateWidgetPreset(max), new RegExp(`${COMPONENT_LIMIT} components`));
 });
 
 test("unsafe, recursive, duplicate and nested widget page records are rejected", () => {

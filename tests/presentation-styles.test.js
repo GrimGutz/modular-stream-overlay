@@ -208,3 +208,14 @@ test("{field|color} colors a value with its sibling color field; colors that are
   ]);
   assert.equal(renderTemplate("{character.cain.powers.entry1.title|color}", values), "Vector – Launch", "Plain text keeps the words only");
 });
+
+test("a bold text background puts a chip behind bold text only", async () => {
+  assert.equal(validateLayer({ id: "chip", type: "dynamic-text", strongHighlightColor: "#111111" }).strongHighlightColor, "#111111");
+  assert.throws(() => validateLayer({ id: "bad", type: "dynamic-text", strongHighlightColor: "black" }));
+  const virtues = await mount({ id: "virtues", type: "dynamic-text", richText: true, strongColor: "#000000", strongHighlightColor: "#111111",
+    text: "**{character.cain.virtues.entry1.title|color}**\n{character.cain.virtues.entry1.abilities}" },
+  { "character.cain.virtues.entry1.title": "Правосудие ●●○", "character.cain.virtues.entry1.color": "#91ffef", "character.cain.virtues.entry1.abilities": "▸ Закон" });
+  const [title, , ability] = virtues.children[0].children[0].children;
+  assert.deepEqual([title.tagName, title.style.color, title.style.backgroundColor, title.className], ["strong", "#91ffef", "#111111", "mso-text-highlight"]);
+  assert.equal(ability.style.backgroundColor, undefined, "Plain text has no chip");
+});

@@ -13,7 +13,7 @@ import { L, S, writeText, writeAttr, setValidity } from "./editor-text.js";
 
 const BOX_KEYS = ["borderWidth", "borderColor", "cornerRadius", "boxShadowX", "boxShadowY", "boxShadowBlur", "boxShadowColor"];
 const SHAPE_KEYS = ["clipShape", "clipSize", "maskSrc", "fadeEdge", "fadeSize"];
-const TEXT_KEYS = ["lineHeight", "letterSpacing", "uppercase", "verticalAlign", "padding", "highlightColor", "richText", "strongColor", "strongFontSize", "accent", "strongAccent", "emptyText", "hideEmptyLines", "valueLabels", "autoFit", "minFontSize"];
+const TEXT_KEYS = ["lineHeight", "letterSpacing", "uppercase", "verticalAlign", "padding", "highlightColor", "richText", "strongColor", "strongFontSize", "strongHighlightColor", "accent", "strongAccent", "emptyText", "hideEmptyLines", "valueLabels", "autoFit", "minFontSize"];
 const DOT_KEYS = ["accent", "maxValue", "dotSize", "dotGap", "dotBorderWidth", "dotDirection"];
 const OPTIONAL_NUMBERS = ["borderWidth", "cornerRadius", "boxShadowX", "boxShadowY", "boxShadowBlur", "lineHeight", "letterSpacing", "padding", "strongFontSize", "maxValue", "dotSize", "dotGap", "dotBorderWidth", "minFontSize", "clipSize", "fadeSize", "gradientAngle", "voiceSlot"];
 const clone = value => foundry.utils.deepClone(value);
@@ -472,6 +472,7 @@ export const LayerInspector = Base => class extends Base {
       const strong = grid(text);
       color(strong, "strongColor", "Editor.StrongColor");
       number(strong, "strongFontSize", "Editor.StrongFontSize", 1, 512);
+      color(strong, "strongHighlightColor", "Editor.StrongHighlightColor");
       if (dynamic) {
         check(text, "accent", "Editor.AccentText");
         check(text, "strongAccent", "Editor.StrongAccent");

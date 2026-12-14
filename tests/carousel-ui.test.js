@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { WidgetPresetStore, createWidgetPresetState } from "../scripts/core/widget-presets.js";
 import { createLayer } from "../scripts/core/layers.js";
 import { LayerCanvas } from "../scripts/editor/layer-canvas.js";
+import { COMPONENT_LIMIT } from "../scripts/carousel/schema.js";
 
 class Element {
   constructor(tag = "div") { this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {}; this.attributes = new Map(); this.listeners = new Map(); this.value = ""; this.type = ""; this.validationMessage = ""; this._text = ""; }
@@ -156,10 +157,11 @@ test("carousel controls preview the complete draft, keep runtime state local, an
 test("component limits count all pages and canvas selection uses the active editing scope", async () => {
   const { editor } = await fixture(); await editor._pageCommand("add");
   const page = editor._draft.pages[0];
-  for (let index = editor._draft.layers.length; index < 100; index++) page.layers.push(createLayer("text", editor._draft.canvas));
-  await assert.rejects(editor._addText(), /100 components/);
-  await assert.rejects(editor._layerCommand("duplicate", page.layers[0].id), /100 components/);
-  assert.equal(editor._allLayers().length, 100);
+  for (let index = editor._draft.layers.length; index < COMPONENT_LIMIT; index++) page.layers.push(createLayer("text", editor._draft.canvas));
+  const limit = new RegExp(`${COMPONENT_LIMIT} components`);
+  await assert.rejects(editor._addText(), limit);
+  await assert.rejects(editor._layerCommand("duplicate", page.layers[0].id), limit);
+  assert.equal(editor._allLayers().length, COMPONENT_LIMIT);
   const canvas = Object.create(LayerCanvas.prototype);
   canvas.overlay = editor._draft;
   canvas.getOverlay = () => editor._editingOverlay();

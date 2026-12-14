@@ -1,7 +1,7 @@
 import { OverlayEditor } from "./editor.js";
 import { OverlayRenderer } from "../render/renderer.js";
 import { WIDGET_DEFINITIONS, widgetPresetToOverlay, overlayToWidgetPreset } from "../core/widget-presets.js";
-import { PAGE_TRANSITIONS, addPage, duplicatePage, renamePage, deletePage, reorderPage, validateCycling } from "../carousel/schema.js";
+import { COMPONENT_LIMIT, PAGE_TRANSITIONS, addPage, duplicatePage, renamePage, deletePage, reorderPage, validateCycling } from "../carousel/schema.js";
 import { DEMO_CHARACTERS } from "../demo/data.js";
 import { openAdapterSettings, openFieldMappings } from "./field-settings.js";
 import { t, uiText, errorText, localizeDOM, setText, setAttr, setUIText, setUIAttr, onLanguageChange } from "./i18n.js";
@@ -74,6 +74,7 @@ export class WidgetPresetEditor extends OverlayEditor {
     super._loadDraft(overlay, revision);
   }
   _allLayers() { return [...(this._draft?.layers ?? []), ...(this._draft?.pages ?? []).flatMap(page => page.layers)]; }
+  _componentLimit() { return COMPONENT_LIMIT; }
   _animationTargets(_target, { wholeDesign = false } = {}) {
     return wholeDesign ? this._allLayers() : [...(this._draft?.layers ?? []), ...(this._draft?.pages?.find(page => page.id === this._pageScope)?.layers ?? [])];
   }

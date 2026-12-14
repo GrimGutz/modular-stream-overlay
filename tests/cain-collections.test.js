@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cainAdapter } from "../scripts/adapters/cain.js";
-import { cainPlainText, cainCatText, cainBlasphemyColor, cainCollectionAffected, CAIN_COLLECTION_FIELDS, CAIN_ENTRY_COUNT } from "../scripts/adapters/cain-collections.js";
+import { cainPlainText, cainCatText, cainBlasphemyColor, cainBlasphemyItemColor, cainVirtueItemColor, cainCollectionAffected, CAIN_COLLECTION_FIELDS, CAIN_ENTRY_COUNT } from "../scripts/adapters/cain-collections.js";
 import { AdapterRegistry } from "../scripts/core/registry.js";
 import { genericAdapter } from "../scripts/adapters/generic.js";
 import { CharacterDataService } from "../scripts/data/character-data.js";
@@ -10,10 +10,15 @@ import { CAIN_VIEWER as viewer, createCainCharacter } from "./fixtures/cain-1.3.
 const id = suffix => `character.cain.${suffix}`;
 const fields = CAIN_COLLECTION_FIELDS.map(field => field.id);
 /** Entries a list leaves unused, and sources nobody can name, read as empty strings. */
-function withEmptyEntries(expected) {
-  for (const group of ["powers", "agendaAbilities"]) for (let index = 1; index <= CAIN_ENTRY_COUNT; index++) {
+function withEmptyEntries(expected, abilities = true) {
+  if (abilities) for (const group of ["powers", "agendaAbilities"]) for (let index = 1; index <= CAIN_ENTRY_COUNT; index++) {
     expected[id(`${group}.entry${index}.title`)] ??= expected[id(`${group}.entry${index}.name`)] ?? "";
     for (const part of ["name", "description", "preview", "source", ...(group === "powers" ? ["color"] : [])]) expected[id(`${group}.entry${index}.${part}`)] ??= "";
+  }
+  // No virtue bonds: a dash for the lists, no color, empty slots and no level.
+  for (const [field, value] of [["virtues.label", "—"], ["virtues.summary", "—"], ["virtues.color", ""], ["virtues.count", 0]]) expected[id(field)] ??= value;
+  for (let index = 1; index <= CAIN_ENTRY_COUNT; index++) for (const part of ["name", "epithet", "level", "pips", "title", "color", "abilities", "strictures"]) {
+    expected[id(`virtues.entry${index}.${part}`)] ??= part === "level" ? null : "";
   }
   return expected;
 }
@@ -304,4 +309,124 @@ test("character color rules for a blasphemy also color the powers of that blasph
   rules = { field: id("agenda.label"), colors: { Vector: "#00aa00" } };
   service.refresh?.();
   assert.equal((await service.resolve(actor.uuid, fields)).values[id("powers.entry1.color")], "#3366cc");
+});
+
+test("Harpocrates Dossier blasphemies with CAIN's default colors take their colors from the book", () => {
+  const defaults = { primaryColor: "#2a2a2a", accentColor: "#FF00FF", secondaryColor: "#555555", textColor: "#ffffff" };
+  const blasphemy = (name, system = defaults, flags = {}) => ({ name, flags, system: { blasphemyName: name, ...system } });
+  assert.equal(cainBlasphemyItemColor(blasphemy("Истерия")), "#22c270");
+  assert.equal(cainBlasphemyItemColor(blasphemy("Раскол")), "#ff00f0", "cain-ru's name for Severed");
+  assert.equal(cainBlasphemyItemColor(blasphemy("Раздвоение")), "#ff00f0", "the book's name for Severed");
+  assert.equal(cainBlasphemyItemColor(blasphemy("Рёв")), "#e8a000", "Bright book yellow stays readable, like the core yellows");
+  assert.equal(cainBlasphemyItemColor(blasphemy("Translated", defaults, { babele: { originalName: "Enigmata" } })), "#a087f9");
+  assert.deepEqual(["Завоевание", "Война", "Голод", "Смерть"].map(name => cainBlasphemyItemColor(blasphemy(name))), ["#ffffff", "#ff0000", "#000000", "#e5ffae"],
+    "The XK class are the four horsemen");
+  assert.equal(cainBlasphemyItemColor(blasphemy("Истерия", { ...defaults, accentColor: "#0055ff" })), "#0055ff", "A blasphemy colored by the GM keeps its colors");
+  assert.equal(cainBlasphemyItemColor(blasphemy("Sympathy")), "#9966ff", "Other blasphemies with default colors keep the usual reading");
+});
+
+// Two bonds as CAIN 1.3.26 stores them: { bondId, currentLevel } naming world "bond" Items.
+function virtueFixture() {
+  const { actor, world, normalize } = fixture();
+  const add = (itemId, type, name, system, flags = {}) => world.set(itemId, { documentName: "Item", id: itemId, type, name, system, flags, parent: null, allowed: true,
+    testUserPermission(user, permission) { return this.allowed && user?.id === viewer.id && permission === "OBSERVER"; } });
+  const defaults = { primaryColor: "#2a2a2a", accentColor: "#ff00ff", secondaryColor: "#555555", textColor: "#ffffff" };
+  add("justice", "bond", "Правосудие", { ...defaults, virtueName: "ПАЛАЧ", abilities: ["j3", "j0", "j1", "j2"], highBlasphemy: "law", highBlasphemyLevel: 1,
+    strictures: ["Вы не можете ослушаться приказа начальства.", "Бросайте 0d,\nесли нарушаете закон."] }, { "cain-ru": { search: { originalName: "Justice" } } });
+  add("j0", "bondAbility", "Правосудие, связь 0", { bondLevel: 0, abilityDescription: "Дополнительное условие\nполучения опыта." });
+  add("j1", "bondAbility", "Правосудие, связь 1", { bondLevel: 1, abilityDescription: "Вы получаете богохульство Закон." });
+  add("j2", "bondAbility", "Правосудие, связь 2", { bondLevel: 2, abilityDescription: "Казнённый грех уменьшается ещё на 1." });
+  add("j3", "bondAbility", "Правосудие, связь 3", { bondLevel: 3, abilityDescription: "Ещё не получено." });
+  add("faith", "bond", "Faith", { ...defaults, virtueName: "THE TIMID", strictures: [], abilities: ["f0", "f1"] });
+  add("f0", "bondAbility", "Faith Bond 0", { bondLevel: 0, abilityDescription: "" });
+  add("f1", "bondAbility", "Faith Bond 1", { bondLevel: 1, abilityDescription: "Not yet" });
+  add("law", "blasphemyPower", "Закон", { powerName: "Закон", powerDescription: "Суд", blasphemyType: "Высшее богохульство" });
+  actor.system.bonds = [{ bondId: "justice", currentLevel: 2 }, { bondId: "faith", currentLevel: 0 }];
+  const virtues = () => Object.fromEntries(Object.entries(normalize()).filter(([field]) => field.startsWith(id("virtues."))));
+  return { actor, world, normalize, virtues };
+}
+
+test("every virtue bond shows its book color, its bond level and the abilities it gives now", () => {
+  const { actor, virtues } = virtueFixture(), before = structuredClone(actor.system);
+  const justice = "▸ Дополнительное условие получения опыта.\n▸ Вы получаете богохульство Закон.\n▸ Казнённый грех уменьшается ещё на 1.";
+  assert.deepEqual(virtues(), withEmptyEntries({
+    [id("virtues.label")]: "Правосудие\nFaith", [id("virtues.count")]: 2, [id("virtues.color")]: "#91ffef",
+    [id("virtues.summary")]: `Правосудие ●●○\n${justice}\n\nFaith ○○○\n▸ Faith Bond 0`,
+    [id("virtues.entry1.name")]: "Правосудие", [id("virtues.entry1.epithet")]: "ПАЛАЧ", [id("virtues.entry1.level")]: 2,
+    [id("virtues.entry1.pips")]: "●●○", [id("virtues.entry1.title")]: "Правосудие ●●○", [id("virtues.entry1.color")]: "#91ffef",
+    [id("virtues.entry1.abilities")]: justice,
+    [id("virtues.entry1.strictures")]: "▸ Вы не можете ослушаться приказа начальства.\n▸ Бросайте 0d, если нарушаете закон.",
+    [id("virtues.entry2.name")]: "Faith", [id("virtues.entry2.epithet")]: "THE TIMID", [id("virtues.entry2.level")]: 0,
+    [id("virtues.entry2.pips")]: "○○○", [id("virtues.entry2.title")]: "Faith ○○○", [id("virtues.entry2.color")]: "#ffc93b",
+    [id("virtues.entry2.abilities")]: "▸ Faith Bond 0"
+  }, false));
+  assert.deepEqual(actor.system, before);
+});
+
+test("virtue bonds read like CAIN's sheet and refuse what cannot be shown", () => {
+  const { actor, world, virtues } = virtueFixture();
+  actor.system.bonds = [{ bondId: "justice", currentLevel: 7 }, { bondId: "justice", currentLevel: 1 }];
+  assert.equal(virtues()[id("virtues.count")], 1, "A virtue is bonded once");
+  assert.equal(virtues()[id("virtues.entry1.level")], 3, "Bond levels stop at 3");
+  assert.equal(virtues()[id("virtues.entry1.abilities")].split("\n").length, 4);
+  for (const bonds of ["justice", [{ bondId: "not an id" }], [{ bondId: "justice", currentLevel: 1.5 }], [{ bondId: "gone" }]]) {
+    actor.system.bonds = bonds;
+    assert(Object.values(virtues()).every(value => value === null), JSON.stringify(bonds));
+  }
+  actor.system.bonds = [{ bondId: "justice", currentLevel: 0 }];
+  world.get("justice").allowed = false;
+  assert.equal(virtues()[id("virtues.entry1.name")], null, "A virtue the stream account cannot observe stays hidden");
+  world.get("justice").allowed = true;
+  world.get("j0").allowed = false;
+  assert.equal(virtues()[id("virtues.entry1.abilities")], null);
+  assert.equal(virtues()[id("virtues.entry1.name")], "Правосудие");
+  delete actor.system.bonds;
+  assert.equal(virtues()[id("virtues.count")], 0, "A Character from before bonds has none");
+});
+
+test("virtues keep the books' colors until the GM recolors them", () => {
+  const defaults = { primaryColor: "#2a2a2a", accentColor: "#FF00FF" };
+  const virtue = (name, system = defaults, flags = {}) => ({ type: "bond", name, flags, system });
+  assert.deepEqual(["Правосудие", "Вера", "Милосердие", "Стойкость", "Надежда", "Благоразумие"].map(name => cainVirtueItemColor(virtue(name))),
+    ["#91ffef", "#ffc93b", "#e40df2", "#f20d0d", "#9f00ff", "#0d79f2"]);
+  assert.deepEqual(["Chastity", "Sobriety", "Absolution"].map(name => cainVirtueItemColor(virtue(name))), ["#fddff0", "#ffaa00", "#ff5500"],
+    "The Harpocrates Dossier's virtues");
+  assert.equal(cainVirtueItemColor(virtue("Перевод", defaults, { babele: { originalName: "Hope" } })), "#9f00ff");
+  assert.equal(cainVirtueItemColor(virtue("Вера", { ...defaults, accentColor: "#00aa55" })), "#00aa55", "A recolored virtue keeps its colors");
+  assert.equal(cainVirtueItemColor(virtue("Своя добродетель")), "#9966ff", "An unknown virtue reads like any default-colored Item");
+  assert.equal(cainBlasphemyItemColor({ name: "Перевод", flags: { "cain-ru": { search: { originalName: "Hysteria" } } }, system: defaults }), "#22c270",
+    "cain-ru's original names find blasphemies too");
+});
+
+test("a high blasphemy comes from the virtue that gave it, in that virtue's color", () => {
+  const { actor, normalize } = virtueFixture();
+  actor.system.currentBlasphemyPowers = ["law"];
+  const values = normalize([id("powers.entry1.source"), id("powers.entry1.title"), id("powers.entry1.color"), id("powers.grouped")]);
+  assert.deepEqual(Object.values(values), ["Правосудие", "Правосудие – Закон", "#91ffef", "Правосудие: Закон"]);
+  actor.system.bonds = [];
+  assert.deepEqual(Object.values(normalize([id("powers.entry1.source"), id("powers.entry1.color")])), ["Высшее богохульство", ""],
+    "Without the bond it is the power's own blasphemy type");
+});
+
+test("edits to a bonded virtue or one of its abilities refresh the Character", t => {
+  const { actor, world } = virtueFixture();
+  const previous = globalThis.game; globalThis.game = { items: world };
+  t.after(() => { if (previous === undefined) delete globalThis.game; else globalThis.game = previous; });
+  const affected = itemId => cainCollectionAffected("updateItem", { actor, document: world.get(itemId) });
+  assert.deepEqual(["justice", "j3", "faith", "f1"].map(affected), [true, true, true, true]);
+  actor.system.bonds = [{ bondId: "faith", currentLevel: 0 }];
+  assert.deepEqual(["justice", "j3", "f1"].map(affected), [false, false, true]);
+});
+
+test("character color rules for a virtue's name color that virtue", async t => {
+  const { actor, world } = virtueFixture();
+  const registry = new AdapterRegistry(); registry.register(genericAdapter); registry.register(cainAdapter);
+  const previous = globalThis.game; globalThis.game = { items: world };
+  t.after(() => { if (previous === undefined) delete globalThis.game; else globalThis.game = previous; });
+  const service = new CharacterDataService({ adapters: registry, getUser: () => viewer, getSystemId: () => "cain", getSystemVersion: () => "1.3.26",
+    getActors: () => ({ contents: [actor] }), resolveUuid: uuid => uuid === actor.uuid ? actor : null,
+    getAccentRules: () => ({ field: "", colors: { "Правосудие": "#008888" } }), debounceMs: 0 });
+  t.after(() => service.stop());
+  const fields = [id("virtues.entry1.color"), id("virtues.entry2.color")];
+  assert.deepEqual(Object.values((await service.resolve(actor.uuid, fields)).values), ["#008888", "#ffc93b"]);
 });

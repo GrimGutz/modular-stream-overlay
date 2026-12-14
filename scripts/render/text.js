@@ -63,6 +63,11 @@ export function writeTextContent(element, layer, content, { accent = null } = {}
         span.className = "mso-text-highlight";
         span.style.backgroundColor = layer.highlightColor;
       }
+      // A label chip behind bold text only, so a pale field color reads on a light card.
+      if (segment.strong && layer.strongHighlightColor) {
+        span.className = "mso-text-highlight";
+        span.style.backgroundColor = layer.strongHighlightColor;
+      }
       wrapper.append(span);
     }
   });

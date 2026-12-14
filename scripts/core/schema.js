@@ -1,5 +1,5 @@
 import { validateAnimationSettings, validateTriggerRules } from "../animation/schema.js";
-import { validateActorUuids, validateCarousel, validateCycling, validateDataSource, validateInstanceCarousel } from "../carousel/schema.js";
+import { COMPONENT_LIMIT, validateActorUuids, validateCarousel, validateCycling, validateDataSource, validateInstanceCarousel } from "../carousel/schema.js";
 
 /** Versioned, system-independent data accepted by the overlay core. */
 export const MODULE_ID = "modular-stream-overlay";
@@ -145,7 +145,7 @@ const VERTICAL_ALIGNMENTS = ["top", "middle", "bottom"];
 const IMAGE_POSITIONS = ["center", "top", "bottom"];
 export const BOX_STYLE_KEYS = Object.freeze(["borderWidth", "borderColor", "cornerRadius", "boxShadowX", "boxShadowY", "boxShadowBlur", "boxShadowColor",
   "clipShape", "clipSize", "maskSrc", "fadeEdge", "fadeSize"]);
-export const TEXT_LAYOUT_KEYS = Object.freeze(["lineHeight", "letterSpacing", "uppercase", "verticalAlign", "padding", "highlightColor", "richText", "strongColor", "strongFontSize", "autoFit", "minFontSize"]);
+export const TEXT_LAYOUT_KEYS = Object.freeze(["lineHeight", "letterSpacing", "uppercase", "verticalAlign", "padding", "highlightColor", "richText", "strongColor", "strongFontSize", "strongHighlightColor", "autoFit", "minFontSize"]);
 export const GRADIENT_KEYS = Object.freeze(["gradientTo", "gradientAngle", "gradientType"]);
 export const CLIP_SHAPES = Object.freeze(["circle", "ellipse", "hexagon", "diamond", "triangle", "chamfer", "parallelogram"]);
 export const FADE_EDGES = Object.freeze(["top", "bottom", "left", "right", "vertical", "horizontal"]);
@@ -223,6 +223,7 @@ function textLayout(result, input) {
   optional(result, input, "richText", value => boolean(value, "Bold markup"));
   optional(result, input, "strongColor", value => color(value, "Bold text color"));
   optional(result, input, "strongFontSize", value => numeric(value, "Bold text size", 1, 512));
+  optional(result, input, "strongHighlightColor", value => color(value, "Bold text background"));
   optional(result, input, "autoFit", value => boolean(value, "Fit text to box"));
   optional(result, input, "minFontSize", value => numeric(value, "Smallest font size", 1, 512));
 }
@@ -281,7 +282,7 @@ export function validateActorUuid(value) {
 /** Per-component presentation overrides never change bindings, templates, source images, or Actor identities. */
 function instanceOverrides(input = {}) {
   record(input, "Widget overrides");
-  if (Object.keys(input).length > 100) fail("Widget overrides support at most 100 components.");
+  if (Object.keys(input).length > COMPONENT_LIMIT) fail(`Widget overrides support at most ${COMPONENT_LIMIT} components.`);
   const result = {};
   for (const [id, value] of Object.entries(input)) {
     identifier(id, "Override component ID");

@@ -79,7 +79,19 @@ for (const [group, label, source] of [["powers", "Power", "blasphemy"], ["agenda
     if (group === "powers") collectionDefinitions.push([`${group}.entry${index}.color`, `${label} ${index} ${source} color`]);
   }
 }
-collectionDefinitions.push(["powers.count", "Acquired blasphemy power count", "number"], ["agendaAbilities.count", "Acquired agenda ability count", "number"]);
+// Virtue bonds: over a campaign an exorcist may bond with several virtues and keeps what each gave,
+// so every bond is listed with its level (0–3) and the abilities it gives at that level.
+export const CAIN_BOND_MAX_LEVEL = 3;
+collectionDefinitions.push(["virtues.label", "Bonded virtue names"], ["virtues.summary", "Virtues with bond levels and abilities"],
+  ["virtues.color", "First virtue color"]);
+for (let index = 1; index <= CAIN_ENTRY_COUNT; index++) {
+  collectionDefinitions.push([`virtues.entry${index}.name`, `Virtue ${index} name`], [`virtues.entry${index}.epithet`, `Virtue ${index} epithet`],
+    [`virtues.entry${index}.level`, `Virtue ${index} bond level`, "number"], [`virtues.entry${index}.pips`, `Virtue ${index} bond level marks`],
+    [`virtues.entry${index}.title`, `Virtue ${index} with bond level`], [`virtues.entry${index}.color`, `Virtue ${index} color`],
+    [`virtues.entry${index}.abilities`, `Virtue ${index} current abilities`], [`virtues.entry${index}.strictures`, `Virtue ${index} strictures`]);
+}
+collectionDefinitions.push(["powers.count", "Acquired blasphemy power count", "number"], ["agendaAbilities.count", "Acquired agenda ability count", "number"],
+  ["virtues.count", "Bonded virtue count", "number"]);
 export const CAIN_COLLECTION_FIELDS = Object.freeze(collectionDefinitions.map(([suffix, label, type = "string"]) => Object.freeze({ id: `character.cain.${suffix}`, label, type, group: "Character details", role: type === "number" ? "count" : "summary",
   actorTypes: Object.freeze(["character"]), testedSystemVersions: Object.freeze(["1.3.26"]) })));
 const SUPPORTED = new Set(CAIN_COLLECTION_FIELDS.map(field => field.id));
@@ -218,10 +230,11 @@ function abilitySources(actor, user, worldItems, powers) {
   const key = powers ? "currentBlasphemyPowers" : "currentAgendaAbilities";
   const selected = selectedItems(actor.system[key], actor, user, powers ? "blasphemyPower" : "agendaAbility", worldItems);
   if (!selected) return null;
-  let owners, home;
+  let owners, home, bonds = [];
   if (powers) {
     owners = selectedItems(actor.system.currentBlasphemies, actor, user, "blasphemy", worldItems) ?? [];
     home = owners.length === 1 ? sourceName(owners[0], "blasphemyName") : "";
+    bonds = virtueBonds(actor, user, worldItems) ?? [];
   } else {
     const current = worldItems?.get?.(actor.system.currentAgenda);
     owners = [];
@@ -234,6 +247,9 @@ function abilitySources(actor, user, worldItems, powers) {
   const ownerOf = item => {
     const origin = originId(item);
     const owner = owners.find(entry => Array.isArray(entry.system?.[powers ? "powers" : "abilities"]) && entry.system[powers ? "powers" : "abilities"].includes(origin));
+    // A high blasphemy comes from the virtue whose bond gave it, and shows in that virtue's color.
+    const bond = !owner && powers ? bonds.find(entry => entry.item.system?.highBlasphemy === origin) : null;
+    if (bond) return { owner: bond.item, source: sourceName(bond.item, null) };
     if (owner || !powers || typeof item.system?.blasphemyType !== "string") return { owner, source: owner ? sourceName(owner, powers ? "blasphemyName" : null) : "" };
     const source = cainPlainText(cainTranslated(item, "system.blasphemyType", item.system.blasphemyType), 160) ?? "";
     // A quirk names its blasphemy; the current blasphemy of that name lends its color.
@@ -284,11 +300,146 @@ export function cainBlasphemyColor(system = {}) {
   return color && brightYellow(color) ? CAIN_READABLE_YELLOW : color;
 }
 
+/**
+ * The Harpocrates Dossier's blasphemies (CAIN's homebrew compendium) ship with CAIN's default
+ * item colors, grey and magenta, so all of them would show the same violet. Their colors from
+ * the book stand in until a blasphemy gets colors of its own. Original names, then the book's
+ * Russian names and cain-ru's where they differ.
+ */
+const HARPOCRATES_COLORS = Object.freeze([
+  ["#22c270", "Hysteria", "Истерия", "Guilt", "Вина", "Revulsion", "Отвращение"],
+  ["#ffff00", "Valence", "Валентность", "Roar", "Рев", "Witness", "Свидетельство"],
+  ["#ff00f0", "Physic", "Врачевание", "Severed", "Раздвоение", "Раскол", "Somnia", "Сон"],
+  ["#ff6a4c", "Expiration", "Истечение", "Pugile", "Сражение", "Wave", "Волна"],
+  ["#79dbdd", "Erudition", "Эрудиция"], ["#a087f9", "Enigmata", "Тайна"], ["#e875b0", "Bloom", "Цветение"],
+  ["#ffffff", "Husk", "Скорлупа"], ["#ff68d3", "Bonbon", "Сладость"], ["#a2ff00", "Melt", "Таяние"],
+  // The XK-class blasphemies are the four horsemen: white, red, black and pale.
+  ["#ffffff", "Conquest", "Завоевание"], ["#ff0000", "War", "Война"], ["#000000", "Famine", "Голод"], ["#e5ffae", "Death", "Смерть"]
+]);
+/**
+ * Virtues (CAIN's "bond" Items) also ship with the default colors. Each has its own color in the
+ * books — the six of the supplement, then the Harpocrates Dossier's three — kept exactly, yellows
+ * included, so no two virtues share a color.
+ */
+const VIRTUE_COLORS = Object.freeze([
+  ["#91ffef", "Justice", "Правосудие", "Справедливость"], ["#ffc93b", "Faith", "Вера"], ["#e40df2", "Charity", "Милосердие"],
+  ["#f20d0d", "Fortitude", "Стойкость"], ["#9f00ff", "Hope", "Надежда"], ["#0d79f2", "Prudence", "Благоразумие"],
+  ["#fddff0", "Chastity", "Целомудрие"], ["#ffaa00", "Sobriety", "Трезвость"], ["#ff5500", "Absolution", "Отпущение"]
+]);
+const nameKey = value => String(value ?? "").trim().toLocaleLowerCase().replace(/ё/g, "е");
+const colorTable = rows => new Map(rows.flatMap(([color, ...names]) => names.map(name => [nameKey(name), color])));
+const BOOK_COLORS = colorTable(HARPOCRATES_COLORS), VIRTUE_BOOK_COLORS = colorTable(VIRTUE_COLORS);
+const CAIN_DEFAULT_COLORS = { primaryColor: "#2a2a2a", accentColor: "#ff00ff" };
+
+/** The book's color for an Item that still has CAIN's default colors, by its original or shown names. */
+function bookColor(item, table, ...systemNames) {
+  const system = item?.system ?? {};
+  if (!Object.entries(CAIN_DEFAULT_COLORS).every(([key, value]) => String(system[key] ?? "").toLowerCase() === value)) return "";
+  return [item?.flags?.["cain-ru"]?.search?.originalName, item?.flags?.babele?.originalName, ...systemNames.map(key => system[key]), item?.name]
+    .map(name => table.get(nameKey(name))).find(Boolean) ?? "";
+}
+
+/** A blasphemy Item's color: its book color while it keeps CAIN's default colors, else its sheet colors. */
+export function cainBlasphemyItemColor(item) {
+  const book = bookColor(item, BOOK_COLORS, "blasphemyName");
+  if (book) return brightYellow(book) ? CAIN_READABLE_YELLOW : book;
+  return cainBlasphemyColor(item?.system ?? {});
+}
+
+/** A virtue's color: its book color while the bond keeps CAIN's default colors, else its sheet colors. */
+export function cainVirtueItemColor(item) {
+  return bookColor(item, VIRTUE_BOOK_COLORS) || cainBlasphemyColor(item?.system ?? {});
+}
+
+const ownerColor = item => item?.type === "bond" ? cainVirtueItemColor(item) : cainBlasphemyItemColor(item);
+const pips = level => "●".repeat(level) + "○".repeat(CAIN_BOND_MAX_LEVEL - level);
+
+/** The Character's virtue bonds in sheet order as { item, level }, or null when one cannot be read. */
+function virtueBonds(actor, user, worldItems) {
+  // Characters made before CAIN had bonds have none.
+  const value = actor.system?.bonds ?? [];
+  if (!Array.isArray(value) || value.length > MAX_REFERENCES) return null;
+  const levels = new Map();
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || typeof entry.bondId !== "string" || !ID.test(entry.bondId)) return null;
+    const level = Number(entry.currentLevel ?? 0);
+    if (!Number.isInteger(level)) return null;
+    if (!levels.has(entry.bondId)) levels.set(entry.bondId, Math.max(0, Math.min(CAIN_BOND_MAX_LEVEL, level)));
+  }
+  // Bonds name catalog virtues, as on CAIN's sheet.
+  const items = selectedItems([...levels.keys()], actor, user, "bond", worldItems, { worldOnly: true });
+  return items ? items.map(item => ({ item, level: levels.get(item.id) })) : null;
+}
+
+/** The abilities a bond gives at its current level, lowest first, one "▸ text" line each. */
+function virtueAbilities(bond, actor, user, worldItems) {
+  const abilities = selectedItems(bond.item.system?.abilities ?? [], actor, user, "bondAbility", worldItems, { worldOnly: true });
+  if (!abilities) return null;
+  const lines = [];
+  for (const ability of abilities.filter(item => Number(item.system?.bondLevel) <= bond.level)
+    .sort((left, right) => Number(left.system.bondLevel) - Number(right.system.bondLevel))) {
+    // Ability names only repeat "Virtue, bond N"; the description says what it does.
+    const raw = itemDescription(ability, "abilityDescription");
+    const description = raw ? cainPlainText(cainCatText(raw, actor.system.CATLEVEL?.value)) : "";
+    if (description === null) return null;
+    const text = description || cainPlainText(itemField(ability, null), 160);
+    if (!text) return null;
+    // Line breaks kept from the book's columns join into one line per ability.
+    lines.push(`▸ ${text.replace(/\s+/g, " ")}`);
+  }
+  return limited(lines.join("\n"));
+}
+
+function virtueStrictures(bond) {
+  const list = cainTranslated(bond.item, "system.strictures", bond.item.system?.strictures ?? []);
+  if (!Array.isArray(list) || list.length > MAX_REFERENCES) return null;
+  const lines = list.map(entry => cainPlainText(entry));
+  if (lines.includes(null)) return null;
+  return limited(lines.filter(Boolean).map(line => `▸ ${line.replace(/\s+/g, " ")}`).join("\n"));
+}
+
+function virtueValue(bond, part, actor, user, worldItems) {
+  const name = () => cainPlainText(itemField(bond.item, null), 160);
+  switch (part) {
+    case "name": return name();
+    case "epithet": {
+      const epithet = bond.item.system?.virtueName;
+      return typeof epithet === "string" && epithet ? cainPlainText(cainTranslated(bond.item, "system.virtueName", epithet), 160) : "";
+    }
+    case "level": return bond.level;
+    case "pips": return pips(bond.level);
+    case "title": { const value = name(); return value ? `${value} ${pips(bond.level)}` : value; }
+    case "color": return cainVirtueItemColor(bond.item);
+    case "abilities": return virtueAbilities(bond, actor, user, worldItems);
+    case "strictures": return virtueStrictures(bond);
+    default: return null;
+  }
+}
+
+function virtueField(actor, field, user, worldItems) {
+  const bonds = virtueBonds(actor, user, worldItems);
+  if (!bonds) return null;
+  const entry = /^character\.cain\.virtues\.entry([1-8])\.(name|epithet|level|pips|title|color|abilities|strictures)$/.exec(field);
+  if (entry) {
+    const bond = bonds[Number(entry[1]) - 1];
+    // An unused slot is empty text; its level has no number.
+    return bond ? virtueValue(bond, entry[2], actor, user, worldItems) : entry[2] === "level" ? null : "";
+  }
+  if (field === "character.cain.virtues.count") return bonds.length;
+  if (field === "character.cain.virtues.color") return bonds.length ? cainVirtueItemColor(bonds[0].item) : "";
+  if (!bonds.length) return EMPTY;
+  const parts = field === "character.cain.virtues.label" ? ["name"] : ["title", "abilities"];
+  const blocks = bonds.map(bond => parts.map(part => virtueValue(bond, part, actor, user, worldItems)));
+  if (blocks.some(block => block.includes(null))) return null;
+  return limited(blocks.map(block => block.filter(Boolean).join("\n")).join(parts.length > 1 ? "\n\n" : "\n"));
+}
+
 /** Called only for known selected fields after CAIN version/type and Actor permission checks. */
 export function normalizeCainCollection(actor, field, { user, worldItems = globalThis.game?.items } = {}) {
   if (!SUPPORTED.has(field) || !permittedActor(actor, user)) return null;
   const items = (value, type) => selectedItems(value, actor, user, type, worldItems);
-  const entry = /^character\.cain\.(powers|agendaAbilities)\.entry([1-8])\.(name|description|preview|source|title|color)$/.exec(field);
+  if (field.startsWith("character.cain.virtues.")) return virtueField(actor, field, user, worldItems);
+  const entry =/^character\.cain\.(powers|agendaAbilities)\.entry([1-8])\.(name|description|preview|source|title|color)$/.exec(field);
   if (entry || field === "character.cain.powers.count" || field === "character.cain.agendaAbilities.count") {
     const group = entry?.[1] ?? (field === "character.cain.powers.count" ? "powers" : "agendaAbilities");
     const powers = group === "powers";
@@ -300,7 +451,7 @@ export function normalizeCainCollection(actor, field, { user, worldItems = globa
     if (entry[3] === "source") return abilitySources(actor, user, worldItems, powers)?.sources[Number(entry[2]) - 1] ?? null;
     if (entry[3] === "color") {
       const owner = abilitySources(actor, user, worldItems, true)?.owners[Number(entry[2]) - 1];
-      return owner ? cainBlasphemyColor(owner.system) : "";
+      return owner ? ownerColor(owner) : "";
     }
     if (entry[3] === "name") return itemText(item, powers ? "powerName" : "abilityName");
     if (entry[3] === "title") {
@@ -342,7 +493,7 @@ export function normalizeCainCollection(actor, field, { user, worldItems = globa
     case "character.cain.blasphemy.label": return summary(items(actor.system.currentBlasphemies, "blasphemy"), "blasphemyName");
     case "character.cain.blasphemy.color": {
       const selected = items(actor.system.currentBlasphemies, "blasphemy");
-      return selected ? selected.length ? cainBlasphemyColor(selected[0].system) : "" : null;
+      return selected ? selected.length ? cainBlasphemyItemColor(selected[0]) : "" : null;
     }
     default: return null;
   }
@@ -358,6 +509,13 @@ export function cainCollectionAffected(event, { actor, document } = {}) {
   // An agenda's name labels the abilities taken from it, even after the agenda changed.
   if (document.type === "agenda" && Array.isArray(document.system?.abilities) && Array.isArray(system?.currentAgendaAbilities)
     && document.system.abilities.some(id => system.currentAgendaAbilities.includes(id))) return true;
+  // A bonded virtue, or an ability of one, changes what the virtue fields show.
+  const bonded = Array.isArray(system?.bonds) ? system.bonds.map(entry => entry?.bondId).filter(id => typeof id === "string") : [];
+  if (document.type === "bond" && bonded.includes(document.id)) return true;
+  if (document.type === "bondAbility" && bonded.some(id => {
+    const abilities = globalThis.game?.items?.get?.(id)?.system?.abilities;
+    return Array.isArray(abilities) && abilities.includes(document.id);
+  })) return true;
   return ["afflictions", "currentBlasphemyPowers", "currentAgendaAbilities", "currentUnboldedAgendaTasks", "currentBoldedAgendaTasks", "sinMarks", "currentBlasphemies"]
     .some(key => Array.isArray(system?.[key]) && system[key].includes(document.id));
 }

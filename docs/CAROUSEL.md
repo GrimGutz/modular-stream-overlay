@@ -140,7 +140,7 @@ Null scalar overrides inherit the preset. A partial `pageOrder` puts those pages
 
 The legacy `actorUuid` field remains as the first-Actor compatibility alias. When `actorUuids` is absent, it supplies the old single-character binding; when `actorUuids` is present, that list is authoritative. In particular, `actorUuids: []` deliberately means no assigned characters and never restores an old `actorUuid`. Reusable designs never retain these identities. Active Actor/page indices, pause state, countdowns, and frames remain runtime state.
 
-A design supports at most **20 pages** and **100 components across shared elements and pages**; an instance supports at most **20 Actors**, bounding the combined sequence to 400 pairs. IDs, timing, safe assets, and bindings are validated. Pages cannot recursively contain pages, grouped widget instances, or legacy widgets. See [EXTENDING.md](EXTENDING.md#widget-information-pages) for exact exports and local controller interfaces.
+A design supports at most **20 pages** and **200 components across shared elements and pages**; an instance supports at most **20 Actors**, bounding the combined sequence to 400 pairs. IDs, timing, safe assets, and bindings are validated. Pages cannot recursively contain pages, grouped widget instances, or legacy widgets. See [EXTENDING.md](EXTENDING.md#widget-information-pages) for exact exports and local controller interfaces.
 
 ## Source inventory
 

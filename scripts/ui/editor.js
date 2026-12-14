@@ -169,6 +169,8 @@ export class OverlayEditor extends CharacterPanels(LayerInspector(LayerList(Hand
     this._saveCanvasSetting("canvasGuides", all);
   }
   _allLayers() { return this._draft?.layers ?? []; }
+  /** An overlay holds up to 100 layers; a widget design's limit counts its pages too. */
+  _componentLimit() { return 100; }
   _canvasBlocked() { return this._busy || this._uploading; }
   _animationTargets(_target, { wholeDesign = false, preset = null } = {}) {
     return wholeDesign || this.widgetMode ? this._allLayers() : [...(preset?.layers ?? []), ...(preset?.pages ?? []).flatMap(page => page.layers)];
@@ -336,7 +338,7 @@ export class OverlayEditor extends CharacterPanels(LayerInspector(LayerList(Hand
       if (this.widgetMode ? layer.type === "character-widget" : isCharacterComponent(layer.type)) throw editorError("Editor.PasteUnsupported");
       if (layer.type === "character-widget" && !designs.has(layer.presetId)) throw editorError("Editor.PasteMissingDesign");
     }
-    if (this._allLayers().length + layers.length > 100) throw new Error(t("Editor.ComponentLimit"));
+    if (this._allLayers().length + layers.length > this._componentLimit()) throw new Error(t("Editor.ComponentLimit", { limit: this._componentLimit() }));
     const pasted = pasteLayers(this._editingOverlay(), layers);
     this._markDirty();
     await this._updatePreview();
@@ -350,7 +352,7 @@ export class OverlayEditor extends CharacterPanels(LayerInspector(LayerList(Hand
   async _insertImages(files, point = null) {
     const images = [...files].filter(file => /^image\//.test(file?.type ?? "") || /\.(?:png|jpe?g|webp)$/i.test(file?.name ?? "")).slice(0, 10);
     if (!images.length || !this._draft) return;
-    if (this._allLayers().length + images.length > 100) throw new Error(t("Editor.ComponentLimit"));
+    if (this._allLayers().length + images.length > this._componentLimit()) throw new Error(t("Editor.ComponentLimit", { limit: this._componentLimit() }));
     const draft = this._draft, added = [];
     this._uploading = true;
     this._uploadKind = "image";
@@ -779,7 +781,7 @@ export class OverlayEditor extends CharacterPanels(LayerInspector(LayerList(Hand
   }
 
   async _insertWidget(preset, actorUuid = "") {
-    if (!this._draft || this._allLayers().length >= 100) throw new Error(t("Editor.ComponentLimit"));
+    if (!this._draft || this._allLayers().length >= this._componentLimit()) throw new Error(t("Editor.ComponentLimit", { limit: this._componentLimit() }));
     const composition = this._editingOverlay();
     const layer = createWidgetInstance(preset);
     layer.actorUuid = actorUuid;
@@ -798,7 +800,7 @@ export class OverlayEditor extends CharacterPanels(LayerInspector(LayerList(Hand
 
   async _insertLayer(type) {
     if (!this._draft) return;
-    if (this._allLayers().length >= 100) throw new Error(t("Editor.ComponentLimit"));
+    if (this._allLayers().length >= this._componentLimit()) throw new Error(t("Editor.ComponentLimit", { limit: this._componentLimit() }));
     const composition = this._editingOverlay();
     const layer = createLayer(type, this._draft.canvas);
     const ordered = [...composition.layers, ...(composition.widgets ?? [])].sort((a, b) => a.z - b.z);
@@ -826,7 +828,7 @@ export class OverlayEditor extends CharacterPanels(LayerInspector(LayerList(Hand
       return;
     }
     if (command === "duplicate") {
-      if (this._allLayers().length >= 100) throw new Error(t("Editor.ComponentLimit"));
+      if (this._allLayers().length >= this._componentLimit()) throw new Error(t("Editor.ComponentLimit", { limit: this._componentLimit() }));
       const copy = duplicateLayer(composition, id);
       // A grouped layer's copy stays in its group, just above the original.
       if (layer.groupId) moveLayers(composition, [copy.id], layerOrder(composition).filter(entry => entry !== copy).indexOf(layer), layer.groupId);
@@ -871,7 +873,7 @@ export class OverlayEditor extends CharacterPanels(LayerInspector(LayerList(Hand
     const ordered = [...layers].sort((a, b) => a.z - b.z);
     let selection = layers.map(layer => layer.id);
     if (command === "duplicate") {
-      if (this._allLayers().length + layers.length > 100) throw new Error(t("Editor.ComponentLimit"));
+      if (this._allLayers().length + layers.length > this._componentLimit()) throw new Error(t("Editor.ComponentLimit", { limit: this._componentLimit() }));
       const copies = ordered.map(layer => duplicateLayer(composition, layer.id));
       // Copies of grouped layers form new groups instead of joining the originals.
       for (const groupId of new Set(copies.map(copy => copy.groupId).filter(Boolean))) {

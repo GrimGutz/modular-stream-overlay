@@ -3,7 +3,8 @@ import { isDemoReference } from "../demo/identities.js";
 
 export const PAGE_LIMIT = 20;
 export const ACTOR_LIMIT = 20;
-export const COMPONENT_LIMIT = 100;
+// A two-sided carousel repeats one half on neighbouring pages, so designs hold more than an overlay's 100 layers.
+export const COMPONENT_LIMIT = 200;
 export const CAROUSEL_MODES = Object.freeze(["static", "information", "character", "combined"]);
 export const CAROUSEL_TRAVERSALS = Object.freeze(["pages-first", "characters-first"]);
 /**

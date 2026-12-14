@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cainAdapter } from "../scripts/adapters/cain.js";
-import { buildCainCatalog, cainTranslationsWanted, loadCainTranslations, useCainTranslations } from "../scripts/adapters/cain-translations.js";
+import { buildCainCatalog, cainTranslated, cainTranslationsWanted, loadCainTranslations, useCainTranslations } from "../scripts/adapters/cain-translations.js";
 import { CAIN_VIEWER as viewer, createCainCharacter } from "./fixtures/cain-1.3.26.js";
 
 // Shapes of cain-ru 0.1.1's compendium/cain/*.json and data/originals.json, reduced to a few entries.
@@ -81,6 +81,57 @@ test("cain-ru's files are loaded only for a Russian CAIN world with catalog tran
   assert.equal(requested.length, 0, "Nothing is fetched when the files do not apply");
   assert.equal(await loadCainTranslations({ game: game(), fetch, route: path => `/foundry/${path}` }), true, "Missing optional files are skipped");
   assert(requested.includes("/foundry/modules/cain-ru/compendium/cain/cain.blasphemies.json"));
-  assert(!requested.some(url => url.includes("homebrew")));
+  assert(requested.includes("/foundry/modules/cain-ru/compendium/cain/cain.homebrew.json"), "The Harpocrates Dossier's homebrew file is applied too, as cain-ru 0.2 does");
   assert.equal(character(ITEMS)()["character.cain.blasphemy.label"], "Пыл");
+});
+
+test("a virtue's strictures are translated as a whole list, and a GM's own list stays as written", t => {
+  t.after(() => useCainTranslations(null));
+  const english = ["You cannot ignore orders from a superior.", "Always roll 0d on any action that would break the law."];
+  const russian = ["Вы не можете ослушаться приказа начальства.", "Бросайте 0d на любое действие, которое нарушает закон."];
+  useCainTranslations(buildCainCatalog([["virtues", { mapping: { name: "name", virtueName: "system.virtueName", strictures: "system.strictures" },
+    entries: { Justice: { name: "Правосудие", virtueName: "ПАЛАЧ", strictures: russian } } }]],
+  { packs: { virtues: { Justice: { id: "justice", type: "bond", fields: { name: "Justice", "system.virtueName": "THE EXECUTIONER", "system.strictures": english } } } } }));
+  const bond = strictures => ({ type: "bond", name: "Justice", flags: { "cain-ru": { search: { originalName: "Justice" } } }, system: { virtueName: "THE EXECUTIONER", strictures } });
+  assert.deepEqual(cainTranslated(bond(english), "system.strictures", english), russian);
+  assert.deepEqual(cainTranslated(bond(russian), "system.strictures", russian), russian, "Already translated by cain-ru");
+  const own = [english[0], "My own rule"];
+  assert.equal(cainTranslated(bond(own), "system.strictures", own), own);
+  assert.equal(cainTranslated(bond(english), "system.virtueName", "THE EXECUTIONER"), "ПАЛАЧ");
+  assert.equal(cainTranslated(bond(english), "system.strictures", english.join("\n")), english.join("\n"), "Text never becomes a list");
+});
+
+test("the stream reads Harpocrates homebrew, other modules' layered wording, per-document variants and skipped Items like cain-ru", async t => {
+  t.after(() => useCainTranslations(null));
+  const game = { system: { id: "cain" }, i18n: { lang: "ru" }, modules: new Map([["cain-ru", { active: true }]]), settings: { get: () => true } };
+  const homebrew = { mapping: { name: "name", blasphemyName: "system.blasphemyName", powerName: "system.powerName", powerDescription: "system.powerDescription" },
+    entries: { Wave: { name: "Волна (старое)", blasphemyName: "Волна (старое)" },
+      Drain: { powerName: "Осушение", powerDescription: "Общее", variants: { second: { powerDescription: "Своё у второго" } } } } };
+  const originals = { packs: { homebrew: {
+    Wave: { id: "wave", type: "blasphemy", fields: { name: "Wave", "system.blasphemyName": "Wave" } },
+    Drain: { id: "first", type: "blasphemyPower", fields: { name: "Drain", "system.powerName": "Drain", "system.powerDescription": "Shared" },
+      variants: [{ id: "second", fields: { name: "Drain", "system.powerName": "Drain", "system.powerDescription": "Other" } }] } } } };
+  const layered = { entries: { Wave: { name: "Волна", blasphemyName: "Волна" }, Unknown: { name: "Ничего" } } };
+  const requested = [];
+  const fetch = async url => {
+    requested.push(url);
+    const data = url.endsWith("originals.json") ? originals : url === "modules/cain-ru/compendium/cain/cain.homebrew.json" ? homebrew
+      : url === "modules/cain-ru-1-4/compendium/cain/cain.homebrew.json" ? layered : null;
+    return data ? { ok: true, json: async () => data } : { ok: false, status: 404 };
+  };
+  const extraSources = [{ path: "modules/cain-ru-1-4/compendium/cain", files: ["cain.homebrew.json", "notes.txt"] },
+    { path: "../outside", files: ["cain.homebrew.json"] }, { path: "modules/x/../../etc", files: ["cain.items.json"] }];
+  assert.equal(await loadCainTranslations({ game, fetch, route: path => path, extraSources }), true);
+  assert(!requested.some(url => url.includes("outside") || url.includes("..") || url.endsWith("notes.txt")), "Only module catalog files are read");
+  const wave = { type: "blasphemy", name: "Wave", system: { blasphemyName: "Wave" }, _stats: { compendiumSource: "Compendium.cain.homebrew.Item.wave" } };
+  assert.equal(cainTranslated(wave, "system.blasphemyName", "Wave"), "Волна", "cain-ru-1-4's wording wins");
+  assert.equal(cainTranslated(wave, "system.blasphemyName", "Волна (старое)"), "Волна", "cain-ru's own wording counts as untouched");
+  assert.equal(cainTranslated({ ...wave, flags: { "cain-ru": { skipTranslation: true } } }, "system.blasphemyName", "Wave"), "Wave");
+  assert.equal(cainTranslated({ ...wave, name: "Моя волна" }, "name", "Моя волна"), "Моя волна", "A renamed Item keeps its name");
+  const drain = id => ({ type: "blasphemyPower", name: "Drain", system: { powerName: "Drain" }, _stats: { compendiumSource: `Compendium.cain.homebrew.Item.${id}` } });
+  assert.equal(cainTranslated(drain("first"), "system.powerDescription", "Shared"), "Общее");
+  assert.equal(cainTranslated(drain("second"), "system.powerDescription", "Other"), "Своё у второго", "A variant document gets its own wording");
+  assert.equal(cainTranslated(drain("second"), "system.powerName", "Drain"), "Осушение");
+  const applied = { type: "blasphemyPower", name: "Drain", system: {}, flags: { "cain-ru": { applied: { powerDescription: "Устаревший перевод" } } } };
+  assert.equal(cainTranslated(applied, "system.powerDescription", "Устаревший перевод"), "Общее", "What cain-ru last applied counts as untouched");
 });
